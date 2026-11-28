@@ -7,7 +7,9 @@
 //  - Flash starts that pass the user's settings (SkyrimNet Settings > Plugins > AND_Awareness) are posted to
 //    SkyrimNet as one narration line through its C++ API, with the actor as originator.
 //  - Registers the prompt decorator "and_awareness_skip_vision" (describe.skip_vision as "1" / "0"),
-//    because prompts cannot read plugin settings.
+//    because prompts cannot read plugin settings, and "and_awareness_skip_creature" ("1" for an animal /
+//    creature while describe.include_creatures is off, else "0"), because prompts cannot read race keywords.
+//  - Children and animals / creatures are never tracked or described.
 // No Papyrus. A worker thread paces the poll, posts one scan task at a time to the game thread, reloads the
 // settings and makes the SkyrimNet calls, so the game thread never waits on SkyrimNet.
 
@@ -21,6 +23,7 @@ namespace
 	constexpr auto kConfigName = "AND_Awareness";
 	constexpr auto kEventName = "SN_ANDFlash";
 	constexpr auto kSkipVisionDecorator = "and_awareness_skip_vision";
+	constexpr auto kCreatureDecorator = "and_awareness_skip_creature";
 	constexpr auto kPollInterval = 2s;
 	constexpr int  kReloadEveryPolls = 5;  // settings reload every ~10 s
 
@@ -62,6 +65,7 @@ namespace
 		std::array<std::string, kTypeCount>  texts{};
 		bool                                 logAll{ false };
 		bool                                 skipVision{ true };
+		bool                                 includeCreatures{ false };
 
 		Settings()
 		{
@@ -166,6 +170,7 @@ namespace
 			}
 			s.logAll = ConfigBool("debug.log_all", s.logAll);
 			s.skipVision = ConfigBool("describe.skip_vision", s.skipVision);
+			s.includeCreatures = ConfigBool("describe.include_creatures", s.includeCreatures);
 		}
 		std::scoped_lock lock(g_settingsLock);
 		g_settings = std::move(s);
@@ -234,6 +239,32 @@ namespace
 		return editorID.find("child") != std::string::npos;
 	}
 
+	// Animals and creatures (wolves, horses, dogs, dragons...) are never tracked or described: their race
+	// carries ActorTypeAnimal or ActorTypeCreature, or lacks ActorTypeNPC. Race keywords are read here
+	// because SkyrimNet's actor_has_keyword does not see them, and isCapableOfSpeech is true for creatures
+	// set up to talk. The keyword array is read directly (one TESRace layout on SE, AE and VR).
+	bool IsCreatureActor(RE::Actor* a_actor)
+	{
+		const auto race = a_actor ? a_actor->GetRace() : nullptr;
+		if (!race) {
+			return false;
+		}
+		constexpr RE::FormID kActorTypeNPC = 0x00013794, kActorTypeCreature = 0x00013795, kActorTypeAnimal = 0x00013798;
+		bool npc = false;
+		for (std::uint32_t i = 0; i < race->numKeywords; ++i) {
+			const auto keyword = race->keywords ? race->keywords[i] : nullptr;
+			if (!keyword) {
+				continue;
+			}
+			const auto id = keyword->GetFormID();
+			if (id == kActorTypeCreature || id == kActorTypeAnimal) {
+				return true;
+			}
+			npc = npc || id == kActorTypeNPC;
+		}
+		return !npc;
+	}
+
 	// Gate order: master switch, which actors, flash type, cooldowns, then the chance roll.
 	void MaybeAnnounce(RE::Actor* a_actor, bool a_isPlayer, std::size_t a_index, const Settings& a_settings, RE::PlayerCharacter* a_player)
 	{
@@ -288,7 +319,7 @@ namespace
 		std::unordered_map<RE::FormID, std::uint16_t>& a_seen)
 	{
 		// Excluded actors never enter a_seen, so they get no mod event and no narration.
-		if (!a_actor || a_actor->IsDead() || IsChildActor(a_actor)) {
+		if (!a_actor || a_actor->IsDead() || IsChildActor(a_actor) || IsCreatureActor(a_actor)) {
 			return;
 		}
 		const auto id = a_actor->GetFormID();
@@ -427,6 +458,20 @@ namespace
 				return g_settings.skipVision ? "1" : "0";
 			});
 		logs::info("Decorator {} {}", kSkipVisionDecorator, registered ? "registered" : "NOT registered");
+
+		// Called off the game thread like SkyrimNet's own decorators; it only reads the race's static keyword list.
+		const bool creature = PublicRegisterDecorator(kCreatureDecorator,
+			"A.N.D. Awareness: \"1\" when the actor is an animal or creature (race keywords) and describe.include_creatures is off, else \"0\"",
+			[](RE::Actor* a_actor) -> std::string {
+				{
+					std::scoped_lock lock(g_settingsLock);
+					if (g_settings.includeCreatures) {
+						return "0";
+					}
+				}
+				return IsCreatureActor(a_actor) ? "1" : "0";
+			});
+		logs::info("Decorator {} {}", kCreatureDecorator, creature ? "registered" : "NOT registered");
 	}
 
 	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
@@ -463,7 +508,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
 	InitializeLog();
 	SKSE::Init(a_skse, false);
-	logs::info("A.N.D. Awareness 1.1.0 loaded on Skyrim {} {}", REL::Module::IsVR() ? "VR" : (REL::Module::IsAE() ? "AE" : "SE"), a_skse->RuntimeVersion().string("."));
+	logs::info("A.N.D. Awareness 1.2.0 loaded on Skyrim {} {}", REL::Module::IsVR() ? "VR" : (REL::Module::IsAE() ? "AE" : "SE"), a_skse->RuntimeVersion().string("."));
 
 	if (!SKSE::GetMessagingInterface()->RegisterListener(OnMessage)) {
 		logs::critical("Could not register the SKSE message listener");

@@ -16,12 +16,17 @@
      no A.N.D. layer keyword. ORF_Ignore drops the item's ORF keywords. With describe.skip_vision on
      (decorator from AND_Awareness.dll), garments that have an OmniSight description get no garment line.
    - Children (decnpc().isChild) are skipped entirely: the section renders nothing for them.
+   - Animals and creatures are skipped the same way unless the setting describe.include_creatures is on:
+     and_awareness_skip_creature (AND_Awareness.dll) reads the race keywords (ActorTypeAnimal / ActorTypeCreature,
+     or no ActorTypeNPC), which actor_has_keyword cannot see, and returns "1" only while the setting is off.
    Faction ranks: 0 inactive, 1 active. Modesty is out of scope here.
    Inja notes: no list literals from variables, no index assignment; parallel lists + at() instead.
 #}
 {% set cc_actor = decnpc(actorUUID) %}
-{# Children are never described, whatever their clothing is tagged with. #}
-{% if not cc_actor.isChild %}
+{# Children are never described, whatever they wear or A.N.D. reports; animals and creatures only when the setting allows. #}
+{% set cc_cr = and_awareness_skip_creature(actorUUID) %}
+{% set cc_is_creature = cc_cr == "1" or cc_cr == 1 %}
+{% if not cc_actor.isChild and not cc_is_creature %}
 {% set cc_poss = cc_actor.possessiveAdjective %}
 {% set cc_is_male = cc_actor.gender == "Male" %}
 {% if cc_is_male %}

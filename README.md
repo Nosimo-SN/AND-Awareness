@@ -47,6 +47,12 @@ Coverage section, are never tracked for flashes, and never produce a narration o
 The SKSE plugin checks the race's child flag and, for custom child races that omit it, a "child" race
 EditorID; the prompt uses SkyrimNet's `isChild`.
 
+**Animals and creatures are excluded by default**: no Clothing Coverage section and no flash tracking. The
+SKSE plugin reads the race keywords (`ActorTypeAnimal` / `ActorTypeCreature`, or no `ActorTypeNPC`) and serves
+the result to the prompt as the decorator `and_awareness_skip_creature`. Turn on **Describe Animals And
+Creatures** (Clothing Descriptions) to give them a Clothing Coverage section again, e.g. a dog in tagged barding;
+they still never trigger flash narration.
+
 ### Clothing Coverage prompt
 
 - **Exposure comes only from A.N.D.** Every "visible" or "bare" line is A.N.D.'s own verdict (its exposure

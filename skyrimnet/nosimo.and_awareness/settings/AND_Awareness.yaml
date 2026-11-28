@@ -1,6 +1,6 @@
 plugin:
   name: "A.N.D. Awareness"
-  version: "1.1.0"
+  version: "1.2.0"
   description: >-
     Nearby NPCs notice when an Advanced Nudity Detection flash happens: a curtain swinging aside or a
     sheer garment turning see-through. The AND_Awareness SKSE plugin watches A.N.D.'s flashing factions on
@@ -232,6 +232,13 @@ schema:
       type: "bool"
       description: "On: garments SkyrimNet already describes from vision (OmniSight) get no ORF / SLA keyword line in Clothing Coverage. Off: every keyword-tagged garment gets one."
       defaultValue: true
+      category: "Clothing Descriptions"
+
+    - name: "Describe Animals And Creatures"
+      path: "describe.include_creatures"
+      type: "bool"
+      description: "Off: animals and creatures (horses, dogs, wolves, dragons...) get no Clothing Coverage section. On: they get one like anyone else, e.g. for a dog in keyword-tagged barding. Children are always excluded. Creatures never trigger flash narration either way."
+      defaultValue: false
       category: "Clothing Descriptions"
 
     # --- Debug ---------------------------------------------------------------------------------------
