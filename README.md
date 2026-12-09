@@ -22,7 +22,7 @@ It has two parts that work together:
 - Address Library: [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444)
   on SE/AE, or [VR Address Library for SKSEVR](https://www.nexusmods.com/skyrimspecialedition/mods/58101) on VR
 - Advanced Nudity Detection 4.x
-- SkyrimNet Beta 25 or later (for the plugin settings page)
+- SkyrimNet 1.4.2 or later (1.2.1 uses its outfit capture state; for older SkyrimNet use A.N.D. Awareness 1.2.0)
 - **Keyword Item Distributor (KID) files that tag your clothing with A.N.D. keywords.** The mod only knows
   what A.N.D. knows: the better your clothing is tagged, the richer the descriptions.
 - Optional: Outfit Recognition Framework and/or SexLab Aroused keywords on your clothing, for garment descriptions.
@@ -55,11 +55,19 @@ they still never trigger flash narration.
 
 ### Clothing Coverage prompt
 
-- **Exposure comes only from A.N.D.** Every "visible" or "bare" line is A.N.D.'s own verdict (its exposure
-  factions). Keywords never invent exposure.
+- **Exposure states come from A.N.D.** Every Chest, Groin, Rear and underclothes line is A.N.D.'s own verdict
+  (its exposure factions).
 - **Keywords add detail:** the prompt reads A.N.D. keywords on worn items to name the garment involved and
   to list sheer (`T`, `T_Low`, `T_High`) and cover-nothing (`_NoCover`) garments. Male actors use the
   `_Male` keyword set, as A.N.D. does.
+- **Sheer and cover-nothing garments say what is beneath them**, per area (chest, genitals, buttocks):
+  `sheer over the chest, worn over her Lace Bra`, or with no A.N.D.-tagged layer beneath,
+  `sheer over her buttocks and genitals` / `provides no coverage over the chest, her breasts are exposed`.
+  A thong or C-string leaves the rear with nothing beneath. This line is read from keywords alone.
+- **Only what can be seen is listed.** A.N.D. tagging is taken as complete on any item that carries it:
+  underwear under an opaque layer, and anything under an `AND_CoversAll` item (a closed coat), is left out of
+  the garment lines, the sheer list, the outfit impression and the quality note until A.N.D. reports it
+  showing. Items with no A.N.D. keywords are never hidden.
 - **Flashes are described as coverage, not movement.** A.N.D.'s flash is a logical "not covering right now"
   roll, so the prompt says "the dress isn't covering this" rather than inventing motion.
 - **Conflicting tags:** when one garment carries several A.N.D. keywords for the same layer (common when
@@ -73,7 +81,9 @@ they still never trigger flash narration.
   the vanilla `ArmorLight` / `ArmorHeavy` keywords ("armored dress"). Outfit impressions (intimidating, out of
   place, ...) go on the quality note. These keywords never create exposure. `ORF_Transparent` /
   `SLA_ArmorTransparent` mark a garment sheer only when it has no A.N.D. keyword. Piercings and toys are not
-  described. Garments SkyrimNet already describes from vision are skipped by default (setting below).
+  described. While SkyrimNet's appearance text is a capture of the outfit worn now (OmniSight, Outfit
+  Wardrobe), the outfit's pieces get no garment line by default (setting below); bras and underwear that can
+  be seen keep theirs, and so do items in the hand, shield, neck and finger slots.
 
 ### AND_Awareness SKSE plugin
 
@@ -103,7 +113,7 @@ In SkyrimNet: **Settings > Plugins > AND_Awareness**. Changes apply within about
 | Force A Reaction | on | On = an NPC reacts right away; off = a quiet scene event NPCs may bring up later |
 | Flash Types | all on | One toggle per flash type |
 | Narration Text | | One editable line per flash type; placeholders `{name}`, `{their}`, `{chest}`, `{band}` |
-| Skip Garments With Vision Descriptions | on | No ORF / SLA garment line for garments SkyrimNet describes from vision |
+| Skip Garments With Vision Descriptions | on | No ORF / SLA garment line for outfit pieces while SkyrimNet has a capture of the outfit worn now; visible bras and underwear keep theirs |
 | Log Every Flash | off | Writes every flash to `AND_Awareness.log` in the SKSE log folder |
 
 ### Restoring the defaults

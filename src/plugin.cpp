@@ -508,7 +508,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
 	InitializeLog();
 	SKSE::Init(a_skse, false);
-	logs::info("A.N.D. Awareness 1.2.0 loaded on Skyrim {} {}", REL::Module::IsVR() ? "VR" : (REL::Module::IsAE() ? "AE" : "SE"), a_skse->RuntimeVersion().string("."));
+	logs::info("A.N.D. Awareness 1.2.1 loaded on Skyrim {} {}", REL::Module::IsVR() ? "VR" : (REL::Module::IsAE() ? "AE" : "SE"), a_skse->RuntimeVersion().string("."));
 
 	if (!SKSE::GetMessagingInterface()->RegisterListener(OnMessage)) {
 		logs::critical("Could not register the SKSE message listener");

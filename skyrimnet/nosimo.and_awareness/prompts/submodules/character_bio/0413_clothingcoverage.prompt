@@ -4,6 +4,12 @@
    - Exposure comes ONLY from A.N.D.'s exposure factions; keywords never infer it.
    - Revealing garments: A.N.D. "T" keywords (T_Low / T / T_High) are sheer; "_NoCover" keywords cover
      nothing. "_Male" variants are read for male actors, the plain set for female, as A.N.D. does.
+     Each sheer or no-cover garment is listed per area (chest, genitals, buttocks) with the A.N.D. layer worn
+     beneath it there, or the body part it shows when none is worn. That line is read from keywords alone;
+     the Chest / Groin / Rear lines below still come only from the factions.
+   - Seen or hidden: A.N.D. tagging is taken as complete on any item that carries it. Garments it places under
+     opaque clothing (underwear under an opaque layer, anything under an AND_CoversAll item) are left out of the
+     garment lines, the transparency list, the impression and the fine / ordinary tally. Untagged items are listed.
    - Flashing: A.N.D. rolls curtains and sheer items as "not covering right now" (a logical state, not
      a visual one), so flash wording states coverage, never movement.
    - Per layer the least revealing keyword or garment wins ("modesty overrules skimpy"; verified in game:
@@ -14,7 +20,10 @@
      outfit impression on the Attire line; matched lower-cased by EditorID, so either mod may be absent.
      They never infer exposure. ORF_Transparent / SLA_ArmorTransparent list an item as sheer only when it has
      no A.N.D. layer keyword. ORF_Ignore drops the item's ORF keywords. With describe.skip_vision on
-     (decorator from AND_Awareness.dll), garments that have an OmniSight description get no garment line.
+     (decorator from AND_Awareness.dll), outfit pieces get no garment line while the appearance text is a
+     capture of the outfit worn now (get_appearance_state().covers_outfit, SkyrimNet 1.4+). What a capture
+     leaves out (hands, shield, neck, finger slots) keeps its line, as in base 0410. So does an A.N.D. bra or
+     underwear with no outer layer of its own, when the tagging says it can be seen.
    - Children (decnpc().isChild) are skipped entirely: the section renders nothing for them.
    - Animals and creatures are skipped the same way unless the setting describe.include_creatures is on:
      and_awareness_skip_creature (AND_Awareness.dll) reads the race keywords (ActorTypeAnimal / ActorTypeCreature,
@@ -97,23 +106,33 @@
 {% set cc_rev_names = [] %}
 {% set cc_rev_ranks = [] %}
 {% set cc_rev_qs = [] %}
+{% set cc_rev_oc = [] %}
+{% set cc_rev_of = [] %}
+{% set cc_rev_or = [] %}
+{% set cc_covers_all = false %}
+{% set cc_rev_all = [] %}{% set cc_rev_v = [] %}{% set cc_rev_br = [] %}{% set cc_rev_ur = [] %}{% set cc_rev_rb = [] %}
+{% set cc_gar_all_names = [] %}{% set cc_gar_all_text = [] %}{% set cc_gar_all_v = [] %}
+{% set cc_impr_w = [] %}{% set cc_impr_v = [] %}
+{% set cc_q_w = [] %}{% set cc_q_v = [] %}
 {% set cc_gar_names = [] %}
 {% set cc_gar_text = [] %}
 {% set cc_impr = [] %}
 {% set cc_colour_kws = ["orf_red", "orf_blue", "orf_green", "orf_yellow", "orf_black", "orf_grey", "orf_brown", "orf_white", "orf_pink", "orf_purple", "orf_silver", "orf_gold", "orf_colourful"] %}
-{# Setting describe.skip_vision, served by AND_Awareness.dll: garments SkyrimNet already describes from vision get no garment line #}
+{# Setting describe.skip_vision, served by AND_Awareness.dll: outfit pieces SkyrimNet already describes from a capture of the outfit worn now get no garment line #}
 {% set cc_sv = and_awareness_skip_vision(actorUUID) %}
 {% set cc_skip_vision = cc_sv == "1" or cc_sv == 1 %}
+{% set cc_outfit_seen = false %}
+{% if cc_skip_vision %}
+    {% set cc_outfit_seen = get_appearance_state(actorUUID).covers_outfit %}
+{% endif %}
+{# Slots an outfit capture leaves out, the same list base 0410 uses #}
+{% set cc_outside_outfit = ["leftHand", "rightHand", "shield", "neck", "finger"] %}
 
 {# --- Scan worn items, each once (one item can fill several equipment slots) --- #}
 {% for slot, item in get_worn_equipment(actorUUID) %}
     {% if is_item_enabled(item.formID) and not (item.formID in cc_seen) %}
         {% set cc_seen = append(cc_seen, item.formID) %}
-        {# The wearer-specific name is empty unless the item was renamed; fall back as base 0410 does #}
-        {% set cc_name = get_item_name_for_wearer(item.formID, actorUUID) %}
-        {% if length(cc_name) == 0 %}
-            {% set cc_name = get_item_name(item.formID) %}
-        {% endif %}
+        {% set cc_name = get_item_name(item.formID) %}
         {% if length(cc_name) == 0 %}
             {% set cc_name = "unnamed garment" %}
         {% endif %}
@@ -124,8 +143,10 @@
         {% set cc_orf_ignore = false %}
         {% set cc_orf_classy = false %}
         {% set cc_orf_scruffy = false %}
+        {% set cc_i_ca = false %}
         {% for kw in item.keywords %}
             {% set cc_kl = lower(kw.editorID) %}
+            {% if contains(kw.editorID, "AND_CoversAll") %}{% set cc_covers_all = true %}{% set cc_i_ca = true %}{% endif %}
             {% if kw.editorID == "ClothingRich" %}
                 {% set cc_is_rich = true %}
             {% else if kw.editorID == "ClothingPoor" %}
@@ -145,10 +166,8 @@
         {% set cc_q = "" %}
         {% if cc_is_rich and not cc_is_poor %}
             {% set cc_q = "rich" %}
-            {% set cc_rich = cc_rich + 1 %}
         {% else if cc_is_poor and not cc_is_rich %}
             {% set cc_q = "poor" %}
-            {% set cc_poor = cc_poor + 1 %}
         {% endif %}
 
         {# Pass 2: this item's A.N.D. layers, keeping the least revealing keyword per layer (opaque 0 < sheer 1-3 < NoCover 4) #}
@@ -224,7 +243,35 @@
         {% if cc_i_assc > cc_item_r %}{% set cc_item_r = cc_i_assc %}{% endif %}
         {% if cc_i_under > cc_item_r %}{% set cc_item_r = cc_i_under %}{% endif %}
         {% if cc_i_cstring > cc_item_r %}{% set cc_item_r = cc_i_cstring %}{% endif %}
+        {# Outer coverage per area: the least revealing of this item's own outer layers there (-1: it has none) #}
+        {% set cc_i_oc = -1 %}
+        {% if cc_i_top >= 0 %}{% set cc_i_oc = cc_i_top %}{% endif %}
+        {% if cc_i_chestc >= 0 and (cc_i_oc < 0 or cc_i_chestc < cc_i_oc) %}{% set cc_i_oc = cc_i_chestc %}{% endif %}
+        {# Front (genitals): pelvic curtain, bottom, hotpants. Rear (buttocks): ass curtain, bottom, skirt. Same split as the flash causes below. #}
+        {% set cc_i_of = -1 %}
+        {% if cc_i_bottom >= 0 %}{% set cc_i_of = cc_i_bottom %}{% endif %}
+        {% if cc_i_hotpants >= 0 and (cc_i_of < 0 or cc_i_hotpants < cc_i_of) %}{% set cc_i_of = cc_i_hotpants %}{% endif %}
+        {% if cc_i_pelvicc >= 0 and (cc_i_of < 0 or cc_i_pelvicc < cc_i_of) %}{% set cc_i_of = cc_i_pelvicc %}{% endif %}
+        {% set cc_i_or = -1 %}
+        {% if cc_i_bottom >= 0 %}{% set cc_i_or = cc_i_bottom %}{% endif %}
+        {% if cc_i_skirt >= 0 and (cc_i_or < 0 or cc_i_skirt < cc_i_or) %}{% set cc_i_or = cc_i_skirt %}{% endif %}
+        {% if cc_i_assc >= 0 and (cc_i_or < 0 or cc_i_assc < cc_i_or) %}{% set cc_i_or = cc_i_assc %}{% endif %}
         {% set cc_i_and = cc_i_chestc >= 0 or cc_i_top >= 0 or cc_i_bra >= 0 or cc_i_bottom >= 0 or cc_i_hotpants >= 0 or cc_i_skirt >= 0 or cc_i_pelvicc >= 0 or cc_i_assc >= 0 or cc_i_under >= 0 or cc_i_cstring >= 0 %}
+        {# Which kinds of A.N.D. layer the item is: o outer, b bra, u underwear, c AND_CoversAll. "" = no A.N.D. tagging.
+           Whether it can be seen is settled after the scan, once every worn layer is known. #}
+        {% set cc_i_vis = "" %}
+        {% if cc_i_oc >= 0 or cc_i_of >= 0 or cc_i_or >= 0 %}{% set cc_i_vis = cc_i_vis + "o" %}{% endif %}
+        {% if cc_i_bra >= 0 %}{% set cc_i_vis = cc_i_vis + "b" %}{% endif %}
+        {% if cc_i_under >= 0 or cc_i_cstring >= 0 %}{% set cc_i_vis = cc_i_vis + "u" %}{% endif %}
+        {% if cc_i_ca %}{% set cc_i_vis = cc_i_vis + "c" %}{% endif %}
+        {% if cc_q != "" %}
+            {% set cc_q_w = append(cc_q_w, cc_q) %}
+            {% set cc_q_v = append(cc_q_v, cc_i_vis) %}
+        {% endif %}
+        {# Underwear rank and whether it leaves the rear bare (thong, C-string) #}
+        {% set cc_i_ur = cc_i_under %}
+        {% if cc_i_ur < 0 %}{% set cc_i_ur = cc_i_cstring %}{% endif %}
+        {% set cc_i_rearbare = cc_i_thong or cc_i_under < 0 %}
 
         {# Pass 3: ORF / SLA descriptors (lower-cased: KID files spell sla_ and SLA_). Never exposure. #}
         {% set cc_g_cols = [] %}{% set cc_g_mats = [] %}{% set cc_g_fits = [] %}
@@ -321,8 +368,9 @@
             {% else if cc_kl == "sla_impossibleclothes" %}
                 {% set cc_iw = "physically implausible" %}
             {% endif %}
-            {% if cc_iw != "" and not (cc_iw in cc_impr) %}
-                {% set cc_impr = append(cc_impr, cc_iw) %}
+            {% if cc_iw != "" %}
+                {% set cc_impr_w = append(cc_impr_w, cc_iw) %}
+                {% set cc_impr_v = append(cc_impr_v, cc_i_vis) %}
             {% endif %}
         {% endfor %}
 
@@ -347,10 +395,11 @@
         {% if cc_g_thong %}{% set cc_g_ext = append(cc_g_ext, "a thong") %}{% endif %}
         {% if cc_g_pasties %}{% set cc_g_ext = append(cc_g_ext, "nipple pasties") %}{% endif %}
         {% set cc_g_has = cc_g_shape != "" or length(cc_g_cols) > 0 or length(cc_g_mats) > 0 or length(cc_g_fits) > 0 or cc_g_heels > 0 or length(cc_g_cut) > 0 or length(cc_g_ext) > 0 %}
-        {% if cc_g_has and cc_skip_vision %}
-            {% if has_item_description_for_wearer(item.formID, actorUUID) %}
-                {% set cc_g_has = false %}
-            {% endif %}
+        {# A bra or underwear with no outer layer of its own keeps its line: a capture of the outfit may say little
+           about what shows through or under it. Whether it can be seen at all is settled after the scan. #}
+        {% set cc_i_underonly = (cc_i_bra >= 0 or cc_i_under >= 0 or cc_i_cstring >= 0) and cc_i_oc < 0 and cc_i_of < 0 and cc_i_or < 0 %}
+        {% if cc_g_has and cc_outfit_seen and not cc_i_underonly and not (item.equipment_slot in cc_outside_outfit) %}
+            {% set cc_g_has = false %}
         {% endif %}
         {% if cc_g_has %}
             {% if cc_g_shape != "" %}
@@ -382,15 +431,51 @@
                     {% set cc_g_text = cc_g_text + cc_w %}
                 {% endfor %}
             {% endif %}
-            {% set cc_gar_names = append(cc_gar_names, cc_name) %}
-            {% set cc_gar_text = append(cc_gar_text, cc_g_text + ".") %}
+            {% set cc_gar_all_names = append(cc_gar_all_names, cc_name) %}
+            {% set cc_gar_all_text = append(cc_gar_all_text, cc_g_text + ".") %}
+            {% set cc_gar_all_v = append(cc_gar_all_v, cc_i_vis) %}
         {% endif %}
 
         {% if cc_item_r > 0 %}
-            {% set cc_rev_names = append(cc_rev_names, cc_name) %}
+            {% set cc_rev_all = append(cc_rev_all, cc_name) %}
+            {% set cc_rev_v = append(cc_rev_v, cc_i_vis) %}
+            {% set cc_rev_br = append(cc_rev_br, cc_i_bra) %}
+            {% set cc_rev_ur = append(cc_rev_ur, cc_i_ur) %}
+            {% set cc_rev_rb = append(cc_rev_rb, cc_i_rearbare) %}
             {% set cc_rev_ranks = append(cc_rev_ranks, cc_item_r) %}
             {% set cc_rev_qs = append(cc_rev_qs, cc_q) %}
+            {% set cc_rev_oc = append(cc_rev_oc, cc_i_oc) %}
+            {% set cc_rev_of = append(cc_rev_of, cc_i_of) %}
+            {% set cc_rev_or = append(cc_rev_or, cc_i_or) %}
         {% endif %}
+    {% endif %}
+{% endfor %}
+
+{# --- What can be seen, by A.N.D. tagging (assumed complete on any item that carries it):
+     an item with no A.N.D. tagging, or with AND_CoversAll, is seen; an outer layer is seen unless another item is
+     AND_CoversAll; a bra or underwear is seen when no opaque outer layer covers its area, or while A.N.D. reports
+     it showing. Garment lines, the transparency list, the outfit impression and the fine / ordinary tally
+     use only what is seen. --- #}
+{% set cc_cov_chest = cc_covers_all or cc_top_r == 0 or cc_chestc_r == 0 %}
+{% set cc_cov_front = cc_covers_all or cc_bottom_r == 0 or cc_hotpants_r == 0 or cc_pelvicc_r == 0 %}
+{% set cc_cov_rear = cc_covers_all or cc_bottom_r == 0 or cc_skirt_r == 0 or cc_assc_r == 0 %}
+{% set cc_vis_bra = cc_show_bra or not cc_cov_chest %}
+{% set cc_vis_under = cc_show_under or not (cc_cov_front and cc_cov_rear) %}
+{% for cc_v in cc_gar_all_v %}
+    {% if cc_v == "" or contains(cc_v, "c") or (contains(cc_v, "o") and not cc_covers_all) or (contains(cc_v, "b") and cc_vis_bra) or (contains(cc_v, "u") and cc_vis_under) %}
+        {% set cc_gar_names = append(cc_gar_names, at(cc_gar_all_names, loop.index)) %}
+        {% set cc_gar_text = append(cc_gar_text, at(cc_gar_all_text, loop.index)) %}
+    {% endif %}
+{% endfor %}
+{% for cc_v in cc_impr_v %}
+    {% if cc_v == "" or contains(cc_v, "c") or (contains(cc_v, "o") and not cc_covers_all) or (contains(cc_v, "b") and cc_vis_bra) or (contains(cc_v, "u") and cc_vis_under) %}
+        {% set cc_iw = at(cc_impr_w, loop.index) %}
+        {% if not (cc_iw in cc_impr) %}{% set cc_impr = append(cc_impr, cc_iw) %}{% endif %}
+    {% endif %}
+{% endfor %}
+{% for cc_v in cc_q_v %}
+    {% if cc_v == "" or contains(cc_v, "c") or (contains(cc_v, "o") and not cc_covers_all) or (contains(cc_v, "b") and cc_vis_bra) or (contains(cc_v, "u") and cc_vis_under) %}
+        {% if at(cc_q_w, loop.index) == "rich" %}{% set cc_rich = cc_rich + 1 %}{% else %}{% set cc_poor = cc_poor + 1 %}{% endif %}
     {% endif %}
 {% endfor %}
 
@@ -503,6 +588,102 @@
     {% set cc_under_shown = "smallclothes" %}
 {% endif %}
 
+{# --- Sheer and no-cover garments, per area: chest, front (genitals), rear (buttocks); front and rear are
+     told together when they match. Each area names the A.N.D. layer worn beneath, or, with none worn,
+     the body part: "sheer over her buttocks and genitals", "provides no coverage ..., her breasts are exposed".
+     Only A.N.D.-keyworded layers count as worn beneath. A thong or C-string leaves the rear with nothing beneath.
+     No beneath clause when the garment is its own under layer (a one-piece), or when other worn clothing
+     covers the area opaquely (an opaque outer layer there, or an AND_CoversAll item such as a closed coat). --- #}
+{% set cc_rank_words = ["", "faintly sheer", "sheer", "nearly see-through", "provides no coverage"] %}
+{% if cc_is_male %}{% set cc_chest_verb = "is" %}{% else %}{% set cc_chest_verb = "are" %}{% endif %}
+{% set cc_rev_text = [] %}
+{% for cc_rn in cc_rev_all %}
+    {% set cc_v = at(cc_rev_v, loop.index) %}
+    {% set cc_rv = cc_v == "" or contains(cc_v, "c") or (contains(cc_v, "o") and not cc_covers_all) or (contains(cc_v, "b") and cc_vis_bra) or (contains(cc_v, "u") and cc_vis_under) %}
+    {# A sheer bra or underwear with no outer layer of this item over it, where no other clothing covers the area #}
+    {% set cc_ubra = 0 %}{% set cc_ufront = 0 %}{% set cc_urear = 0 %}
+    {% if at(cc_rev_oc, loop.index) < 0 and not cc_cov_chest %}{% set cc_ubra = at(cc_rev_br, loop.index) %}{% endif %}
+    {% if at(cc_rev_of, loop.index) < 0 and not cc_cov_front %}{% set cc_ufront = at(cc_rev_ur, loop.index) %}{% endif %}
+    {% if at(cc_rev_or, loop.index) < 0 and not cc_cov_rear and not at(cc_rev_rb, loop.index) %}{% set cc_urear = at(cc_rev_ur, loop.index) %}{% endif %}
+    {% set cc_usame = cc_ufront > 0 and cc_urear > 0 %}
+    {% set cc_ro = at(cc_rev_oc, loop.index) %}
+    {% set cc_rf = at(cc_rev_of, loop.index) %}
+    {% set cc_rb = at(cc_rev_or, loop.index) %}
+    {% set cc_rr = at(cc_rev_ranks, loop.index) %}
+    {# What is worn beneath each area: a garment name, this garment itself (own), or nothing #}
+    {% set cc_bn_chest = "" %}{% set cc_own_chest = false %}
+    {% if cc_bra == cc_rn %}{% set cc_own_chest = true %}{% else %}{% set cc_bn_chest = cc_bra %}{% endif %}
+    {% set cc_bn_front = "" %}{% set cc_own_front = false %}
+    {% if cc_under != "" %}
+        {% if cc_under == cc_rn %}{% set cc_own_front = true %}{% else %}{% set cc_bn_front = cc_under %}{% endif %}
+    {% else if cc_cstring != "" %}
+        {% if cc_cstring == cc_rn %}{% set cc_own_front = true %}{% else %}{% set cc_bn_front = cc_cstring %}{% endif %}
+    {% endif %}
+    {% set cc_bn_rear = "" %}{% set cc_own_rear = false %}
+    {% if cc_under != "" and not cc_under_thong %}
+        {% if cc_under == cc_rn %}{% set cc_own_rear = true %}{% else %}{% set cc_bn_rear = cc_under %}{% endif %}
+    {% endif %}
+    {% set cc_same = cc_rf > 0 and cc_rb > 0 and cc_rf == cc_rb and cc_bn_front == cc_bn_rear and cc_own_front == cc_own_rear and cc_cov_front == cc_cov_rear %}
+    {% set cc_parts = [] %}
+    {% for cc_ar in ["chest", "hips", "front", "rear", "ubra", "uhips", "ufront", "urear"] %}
+        {% set cc_a_r = 0 %}
+        {% if cc_ar == "chest" %}
+            {% set cc_a_r = cc_ro %}{% set cc_a_area = "the chest" %}{% set cc_a_part = cc_term_chest %}{% set cc_a_verb = cc_chest_verb %}
+            {% set cc_a_bn = cc_bn_chest %}{% set cc_a_own = cc_own_chest %}{% set cc_a_cov = cc_cov_chest %}
+        {% else if cc_ar == "hips" %}
+            {% if cc_same %}{% set cc_a_r = cc_rf %}{% endif %}
+            {% set cc_a_area = "the hips" %}{% set cc_a_part = "buttocks and genitals" %}{% set cc_a_verb = "are" %}
+            {% set cc_a_bn = cc_bn_front %}{% set cc_a_own = cc_own_front %}{% set cc_a_cov = cc_cov_front %}
+        {% else if cc_ar == "front" %}
+            {% if not cc_same %}{% set cc_a_r = cc_rf %}{% endif %}
+            {% set cc_a_area = "the groin" %}{% set cc_a_part = "genitals" %}{% set cc_a_verb = "are" %}
+            {% set cc_a_bn = cc_bn_front %}{% set cc_a_own = cc_own_front %}{% set cc_a_cov = cc_cov_front %}
+        {% else if cc_ar == "rear" %}
+            {% if not cc_same %}{% set cc_a_r = cc_rb %}{% endif %}
+            {% set cc_a_area = "the rear" %}{% set cc_a_part = "buttocks" %}{% set cc_a_verb = "are" %}
+            {% set cc_a_bn = cc_bn_rear %}{% set cc_a_own = cc_own_rear %}{% set cc_a_cov = cc_cov_rear %}
+        {% else %}
+            {# The item is the under layer itself: nothing beneath it but the body #}
+            {% set cc_a_bn = "" %}{% set cc_a_own = false %}{% set cc_a_cov = false %}{% set cc_a_verb = "are" %}
+            {% if cc_ar == "ubra" %}
+                {% set cc_a_r = cc_ubra %}{% set cc_a_area = "the chest" %}{% set cc_a_part = cc_term_chest %}{% set cc_a_verb = cc_chest_verb %}
+            {% else if cc_ar == "uhips" %}
+                {% if cc_usame %}{% set cc_a_r = cc_ufront %}{% endif %}
+                {% set cc_a_area = "the hips" %}{% set cc_a_part = "buttocks and genitals" %}
+            {% else if cc_ar == "ufront" %}
+                {% if not cc_usame %}{% set cc_a_r = cc_ufront %}{% endif %}
+                {% set cc_a_area = "the groin" %}{% set cc_a_part = "genitals" %}
+            {% else %}
+                {% if not cc_usame %}{% set cc_a_r = cc_urear %}{% endif %}
+                {% set cc_a_area = "the rear" %}{% set cc_a_part = "buttocks" %}
+            {% endif %}
+        {% endif %}
+        {% if cc_a_r > 0 %}
+            {% set cc_a_w = at(cc_rank_words, cc_a_r) %}
+            {% if cc_a_cov or cc_a_own %}
+                {% set cc_a_t = cc_a_w + " over " + cc_a_area %}
+            {% else if cc_a_bn != "" %}
+                {% set cc_a_t = cc_a_w + " over " + cc_a_area + ", worn over " + cc_poss + " " + cc_a_bn %}
+            {% else if cc_a_r == 4 %}
+                {% set cc_a_t = cc_a_w + " over " + cc_a_area + ", " + cc_poss + " " + cc_a_part + " " + cc_a_verb + " exposed" %}
+            {% else %}
+                {% set cc_a_t = cc_a_w + " over " + cc_poss + " " + cc_a_part %}
+            {% endif %}
+            {% set cc_parts = append(cc_parts, cc_a_t) %}
+        {% endif %}
+    {% endfor %}
+    {% if length(cc_parts) > 0 %}
+        {% set cc_rt = join(cc_parts, "; ") %}
+    {% else %}
+        {# No area to name (sheer by ORF / SLA only, or shown by A.N.D. while its area is covered): the item's rank alone #}
+        {% set cc_rt = at(cc_rank_words, cc_rr) %}
+    {% endif %}
+    {% if cc_rv %}
+        {% set cc_rev_names = append(cc_rev_names, cc_rn) %}
+        {% set cc_rev_text = append(cc_rev_text, cc_rt) %}
+    {% endif %}
+{% endfor %}
+
 {# Outfit impression from ORF / SLA, joined "a, b and c" #}
 {% set cc_impr_text = "" %}
 {% for cc_w in cc_impr %}
@@ -517,7 +698,10 @@
 - Overall: nude.
 {% endif %}
 {% if length(cc_rev_names) > 0 %}
-- Garment transparency and coverage: {% for cc_rn in cc_rev_names %}{{ cc_rn }} ({% if at(cc_rev_ranks, loop.index) == 4 %}provides no coverage{% else if at(cc_rev_ranks, loop.index) == 3 %}nearly see-through{% else if at(cc_rev_ranks, loop.index) == 1 %}faintly sheer{% else %}sheer{% endif %}){% if not loop.is_last %}; {% endif %}{% endfor %}.
+- Garment transparency and coverage:
+{% for cc_rn in cc_rev_names %}
+  - {{ cc_rn }}: {{ at(cc_rev_text, loop.index) }}.
+{% endfor %}
 {% endif %}
 {% if length(cc_gar_names) > 0 %}
 - Garments:
